@@ -342,17 +342,51 @@ kubectl rollout history deployment/wisecow-app -n wisecow
 
 ## 📸 Screenshots
 
-> [!NOTE]
-> Create a directory `screenshots` inside the repository and add the corresponding images named below to display verification snapshots:
+### GitHub Actions Pipeline
 
-- **Architecture Setup**: `![Architecture Setup](screenshots/architecture.png)`
-- **Docker Build Logs**: `![Docker Build](screenshots/docker-build.png)`
-- **Docker Hub Images List**: `![Docker Hub](screenshots/docker-hub.png)`
-- **GitHub Actions Pipeline Success**: `![GitHub Actions](screenshots/github-actions.png)`
-- **Kubernetes Active Pods status**: `![Kubernetes Pods](screenshots/pods.png)`
-- **Service Ports Endpoint**: `![Kubernetes Services](screenshots/services.png)`
-- **Ingress Configuration Details**: `![Ingress Configuration](screenshots/ingress.png)`
-- **TLS Handshake status in Browser**: `![TLS HTTPS Endpoint](screenshots/browser-tls.png)`
+![GitHub Actions Success](screenshots/github-actions-success.png)
+
+> Successful CI/CD workflow building, pushing, and deploying the application.
+
+---
+
+### Docker Hub Image
+
+![Docker Hub](screenshots/dockerhub-image.png)
+
+> Docker image published automatically with both `latest` and immutable Git SHA tags.
+
+---
+
+### Kubernetes Deployment
+
+![Kubernetes Resources](screenshots/kubectl-get-all.png)
+
+> Shows the Deployment, ReplicaSet, Pods, and Service running successfully.
+
+---
+
+### Ingress & TLS
+
+![Ingress and TLS](screenshots/ingress-tls.png)
+
+> Ingress configured with NGINX and TLS certificate issued by cert-manager.
+
+---
+
+### HTTPS Access
+
+![HTTPS Browser](screenshots/browser-https.png)
+
+> Wisecow application securely accessible over HTTPS.
+
+---
+
+### Continuous Deployment
+
+![Deployment Success](screenshots/deployment-success.png)
+
+> GitHub Actions automatically updated the Kubernetes Deployment using the latest Docker image.
 
 ---
 
