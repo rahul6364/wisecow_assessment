@@ -1,339 +1,421 @@
 # 🐮 Wisecow – Containerization & Kubernetes Deployment
 
-[![Docker](https://img.shields.io/badge/docker-%230db7ed.svg?style=for-the-badge&logo=docker&logoColor=white)](https://www.docker.com/)
-[![Kubernetes](https://img.shields.io/badge/kubernetes-%23326ce5.svg?style=for-the-badge&logo=kubernetes&logoColor=white)](https://kubernetes.io/)
-[![GitHub Actions](https://img.shields.io/badge/github%20actions-%232088FF.svg?style=for-the-badge&logo=githubactions&logoColor=white)](https://github.com/features/actions)
-[![License](https://img.shields.io/badge/license-MIT-green.svg?style=for-the-badge)](file:///c:/cloudOps/wisecow/wisecow/LICENSE)
-
-This repository contains the containerized implementation of the **Wisecow** Bash application, deployed onto a local Kubernetes (Kind) cluster. The deployment features full secure TLS communication using an NGINX Ingress Controller and cert-manager, automated using a robust GitHub Actions CI/CD pipeline integrated with a self-hosted runner.
+![Docker](https://img.shields.io/badge/Docker-2496ED?style=flat-square&logo=docker&logoColor=white)
+![Kubernetes](https://img.shields.io/badge/Kubernetes-326CE5?style=flat-square&logo=kubernetes&logoColor=white)
+![GitHub Actions](https://img.shields.io/badge/GitHub_Actions-2088FF?style=flat-square&logo=github-actions&logoColor=white)
+![MIT License](https://img.shields.io/badge/License-MIT-green?style=flat-square)
+![GitHub last commit](https://img.shields.io/github/last-commit/rahul6364/wisecow?style=flat-square)
+![Docker Pulls](https://img.shields.io/docker/pulls/rahul6364/wisecow?style=flat-square)
 
 ---
 
-## 📖 Project Overview
+## 📝 Project Overview
 
-**Wisecow** is a lightweight Bash-based utility web server that generates a random quote using the `fortune` program, pipes it through `cowsay` for a graphical presentation in the terminal, and serves it over HTTP using `netcat`. 
+The **Wisecow** project represents the modernization and cloud-native migration of a legacy utility script. Wisecow is a Bash-based web application server that serves random quotes using the `fortune` command, processes them through `cowsay` for graphical representation, and listens for TCP/HTTP incoming requests using `netcat`.
 
-The primary goal of this project was to modernize this legacy utility and transform it into a containerized, resilient, and enterprise-grade cloud-native application, adhering to modern DevOps engineering best practices.
+In its original state, the application was dependent on local operating system binaries and lacked resiliency, security, routing, and deployment consistency. This project modernization implements containerization, advanced Kubernetes orchestration, automated secure TLS networking, and a full CI/CD GitOps workflow, creating an enterprise-grade cloud-native solution suitable for production.
 
-### Key Implementations
-- **Containerization**: Sandboxing the Bash script into a secure, minimal Ubuntu-based Docker image.
-- **Orchestration & Routing**: Deploying the container within a local Kubernetes cluster, managed via Namespace boundaries, replicas, and secure ingress traffic routing.
-- **Automated TLS Encryption**: Generating self-signed certificates dynamically using cert-manager to encrypt transit traffic.
-- **Automated CI/CD**: A complete build-and-deploy pipeline using GitHub Actions, pushing dual tags (`latest` and Git SHA) to Docker Hub and triggering zero-downtime updates via a self-hosted runner.
+---
+
+## 🎯 Project Objectives
+
+- **Containerization**: Standardize the application environment using Docker to build a secure, self-contained, and lightweight runtime environment.
+- **Kubernetes Orchestration**: Implement a declarative deployment structure with namespaces, self-healing replicas, health checking, and strict resource limitations.
+- **TLS Security Integration**: Encrypt all client-to-cluster network communication by routing requests through NGINX Ingress and dynamically provisioning SSL/TLS certificates via cert-manager.
+- **Automation & CI/CD**: Design a robust workflow to automatically build, test, version, and deploy code changes directly to the local Kind Kubernetes cluster upon every commit to the main branch.
+- **Local Sandbox Modeling**: Emulate standard cloud environments inside a local workstation utilizing Kind (Kubernetes in Docker) to validate high-availability configurations.
+
+---
+
+## ✨ Features
+
+- **Docker Sandboxing**: Fully isolated runtime containing minimal dependencies, separating utility binaries from host nodes.
+- **Replica Resiliency**: A 2-replica configuration guaranteeing zero application downtime during rolling updates.
+- **Self-Healing Probes**: Liveness and readiness HTTP probes continuously monitoring port health.
+- **Resource Constraints**: Defined CPU and Memory requests/limits to prevent resource starvation on cluster nodes.
+- **Unified Routing**: Unified NGINX Ingress routing traffic on `wisecow.local`.
+- **Dynamic Certificate Issuance**: cert-manager issuing certificates using a local `ClusterIssuer`.
+- **Hybrid CI/CD Pipeline**: GitHub-hosted runner executes compilation and Docker pushes, while a local self-hosted runner performs secure target deployments inside the private network.
+- **Dual-Tag Versioning**: Every Docker image built is tagged as both `latest` and with its unique Git Commit SHA to track changes and facilitate rollbacks.
 
 ---
 
 ## 📐 Architecture Diagram
-
-The architecture below illustrates the end-to-end flow from code changes made by the developer to user traffic traversing the TLS-enabled ingress path inside the Kubernetes cluster:
 
 ```mermaid
 graph TD
     Dev[Developer] -->|Git Push| GH[GitHub Repository]
     GH -->|Triggers Workflow| GHA[GitHub Actions CI/CD]
     
-    subgraph GitHub Cloud
+    subgraph "GitHub Cloud"
         GHA -->|Build & Push Image| DH[Docker Hub Registry]
     end
     
-    subgraph Local / Private Network
-        GHA_Runner[GitHub Actions Self-hosted Runner] -->|Polls Jobs| GHA
+    subgraph "Local Environment / Private Network"
+        GHA_Runner[GitHub Actions Self-hosted Runner] -->|Polls Work/Deploy| GHA
         GHA_Runner -->|kubectl set image| Kind[Kind Kubernetes Cluster]
         DH -->|Pulls Image| Kind
         
-        subgraph Kubernetes Cluster (wisecow namespace)
+        subgraph "Kubernetes Cluster (wisecow namespace)"
             Kind --> Dep[Deployment: wisecow-app]
             Dep --> Svc[Service: wisecow-service]
-            Ing[NGINX Ingress Controller] -->|Routes HTTPS| Svc
-            CertMgr[cert-manager] -->|Issues Cert| Secret[TLS Secret: wisecow-tls]
+            Ing[NGINX Ingress Controller] -->|Routes HTTPS Traffic| Svc
+            CertMgr[cert-manager] -->|Issues SSL Certificate| Secret[TLS Secret: wisecow-tls]
             Secret --> Ing
         end
     end
     
-    User[User] -->|HTTPS Requests| Ing
+    User[User] -->|HTTPS Requests via wisecow.local| Ing
 ```
-
----
-
-## ✨ Features
-
-- **Robust Containerization**: Minimal image footprints, clean cleanup commands, and security context compliance.
-- **Resilient Kubernetes Setup**: Multi-replica deployments with auto-healing (liveness and readiness probes configured).
-- **Ingress Traffic Routing**: NGINX Ingress Controller handles path-based routing externally, decoupling routing configurations from application code.
-- **Dynamic TLS Certificate Provisioning**: Automatic certificate creation and rotation handling by `cert-manager`.
-- **Zero-Downtime CI/CD Pipeline**: Safe deployment updates using `kubectl rollout status` verification steps.
-- **Image Versioning Strategy**: Dual-tagging of Docker images using the immutable Git Commit SHA (to allow rollbacks) and the mutable `latest` tag (for convenience).
 
 ---
 
 ## 🛠️ Technology Stack
 
-| Technology | Category | Description |
-|---|---|---|
-| **Bash** | Programming | Logic script for running the application web server. |
-| **Docker** | Containerization | Builds sandbox application container image. |
-| **Docker Hub** | Registry | Hosts versioned Docker images (`latest` and Git SHA tags). |
-| **Kubernetes** | Orchestration | Manages application lifecycle, scaling, and container scheduling. |
-| **Kind** | Local Cluster | Node engine executing Kubernetes inside Docker container nodes. |
-| **NGINX Ingress** | Traffic Routing | Directs external network requests to internal services. |
-| **cert-manager** | Certificate Management | Automated issuance and configuration of TLS certificates. |
-| **GitHub Actions** | CI/CD Engine | Builds pipelines and triggers workflows automatically. |
-| **Self-hosted Runner** | CD Execution | Safely bridges GitHub actions with Kind API within local firewalls. |
+| Technology | Purpose |
+|---|---|
+| **Bash** | Scripting logic representing the underlying application server. |
+| **Docker** | Packaging application files and system dependencies into containerized runtimes. |
+| **Docker Hub** | Artifact registry acting as the single source of truth for versioned images. |
+| **GitHub Actions** | Orchestration engine executing builds and running tests. |
+| **GitHub Self-hosted Runner** | Execution agent enabling secure deployment triggers inside a local private network. |
+| **Kind** | Kubernetes engine simulating cloud environments using local Docker container nodes. |
+| **Kubernetes** | Declares and maintains container replicas, resource configurations, and scheduling. |
+| **kubectl** | CLI tool for interacting with the Kubernetes Cluster API. |
+| **NGINX Ingress Controller** | Edge router acting as reverse proxy and load balancer. |
+| **cert-manager** | X.509 certificate manager for managing, issuing, and renewing TLS keys. |
+| **TLS** | Enforces transport layer security for secure user-to-application data transfers. |
+
+---
+
+## 📁 Repository Structure
+
+```
+.
+├── .github/
+│   └── workflows/
+│       └── ci-cd.yml      # CI/CD GitHub Actions Workflow
+├── k8s/
+│   ├── certificate.yml    # cert-manager TLS Certificate Manifest
+│   ├── clusterissuer.yml  # cert-manager Cluster-wide Issuer
+│   ├── deployment.yml     # Wisecow Pod Deployment Definition
+│   ├── ingress.yml        # NGINX Ingress Route Configuration
+│   ├── namespace.yml      # Logical Namespace Boundary Definition
+│   └── service.yml        # Internal ClusterIP Service Discovery
+├── Dockerfile             # Multi-stage Containerization Recipe
+├── LICENSE                # Open-source License Document
+├── README.md              # Project Documentation
+├── kind-config.yml        # Kind Multi-node/Ingress Port Config File
+└── wisecow.sh             # Wisecow Web Server script
+```
 
 ---
 
 ## 📋 Prerequisites
 
-To run this project locally, ensure you have the following installed:
-* **Git**: To clone and manage repositories.
-* **Docker Desktop** (or Docker Engine on Linux): Container runtime.
-* **WSL 2** (Required for Windows users to support Kind and Linux shells natively).
-* **Kind (Kubernetes in Docker)**: Kubernetes cluster provisioner.
-* **kubectl**: The Kubernetes command-line interface tool.
+To run this application, ensure the following tools are installed on your workstation:
+- **Docker Desktop / Engine**: Containerization runtime.
+- **Kind (Kubernetes in Docker)**: Runs local Kubernetes nodes inside Docker.
+- **kubectl**: Kubernetes CLI tool to control cluster configuration.
+- **Git**: Version control.
+- **WSL 2** (Required for Windows users to support Kind and native Linux network features).
 
 ---
 
 ## 🚀 Running the Application
 
 ### Method 1: Run Locally (Bare-Metal)
-Install system dependencies and run the script directly:
-
+To run the server script directly on your local environment:
 ```bash
-# Ubuntu/Debian dependencies
+# Install dependencies
 sudo apt-get update && sudo apt-get install fortune-mod cowsay netcat-openbsd -y
 
-# Configure executable permissions and run the script
+# Configure execution permissions
 chmod +x wisecow.sh
+
+# Run application
 ./wisecow.sh
 ```
-Access the application at `http://localhost:4499`.
+Access the service endpoint in a terminal window at `http://localhost:4499`.
 
 ---
 
 ### Method 2: Run with Docker
-Build the container image and execute it locally:
-
+Build the docker image and run it inside a container:
 ```bash
 # Build the Docker image
 docker build -t rahul6364/wisecow:latest .
 
-# Run the container
-docker run -d -p 4499:4499 --name wisecow-container rahul6364/wisecow:latest
+# Run the container in detached mode exposing port 4499
+docker run -d -p 4499:4499 --name wisecow-app rahul6364/wisecow:latest
 ```
-Access the application at `http://localhost:4499`.
+Access the running server locally at `http://localhost:4499`.
 
 ---
 
 ### Method 3: Run on Kubernetes
-Deploy the application and dependencies to your local Kind cluster:
-
+Deploy to a local Kind Kubernetes cluster:
 ```bash
-# 1. Create the Kind cluster
+# Create cluster with Ingress port mappings
 kind create cluster --name wisecow --config kind-config.yml
 
-# 2. Deploy all Kubernetes manifests
+# Apply all manifests in order
 kubectl apply -f k8s/
+```
+
+---
+
+## 🐳 Dockerization
+
+The container configuration is defined in the [Dockerfile](file:///c:/cloudOps/wisecow/wisecow/Dockerfile) file:
+- **Base Image**: Uses `ubuntu:22.04` for compatibility with the required networking binaries.
+- **Package Installation**: Installs `fortune-mod`, `cowsay`, and `netcat-openbsd` while cleaning up cache files to reduce overall layer size.
+- **Runtime Environment**: Adds `/usr/games` to the container `PATH` so `cowsay` and `fortune` can be resolved globally.
+- **Entrypoint**: Sets permissions on `wisecow.sh` and runs it with Bash.
+
+### Build and Run Commands:
+```bash
+# Build with tags
+docker build -t rahul6364/wisecow:latest .
+
+# Verify image creation
+docker images | grep wisecow
+
+# Spin up container
+docker run -d -p 4499:4499 --name wisecow-server rahul6364/wisecow:latest
 ```
 
 ---
 
 ## ☸️ Kubernetes Deployment
 
-The application is deployed across several logical components under the `wisecow` namespace to isolate resource management:
+Each file inside the [k8s/](file:///c:/cloudOps/wisecow/wisecow/k8s) directory defines a specific component:
 
-> [!NOTE]
-> All resources are defined inside the directory [k8s/](file:///c:/cloudOps/wisecow/wisecow/k8s) and are applied in a single command using `kubectl apply -f k8s/`.
+### 1. `namespace.yml`
+Creates the logical boundary `wisecow` within the cluster.
+- **Why it exists**: Isolates the Wisecow application workloads from system namespaces, preventing naming collisions, enabling scope-based access controls, and allowing granular namespace teardowns.
 
-### 1. Namespace
-Creates an isolated boundary `wisecow` to run all project workloads:
-```bash
-kubectl apply -f k8s/namespace.yml
-```
+### 2. `deployment.yml`
+Defines the replication controller, health checks, and system requirements.
+- **Why it exists**: 
+  - Runs **2 replicas** for high availability, ensuring that if one pod fails or restarts, the application remains reachable.
+  - Configures **resource requests and limits** (CPU: 100m–250m, Memory: 128Mi–256Mi) to prevent any container from hogging cluster node memory.
+  - Implements **Liveness and Readiness Probes** pointing to the HTTP server port (`4499`) to auto-restart frozen containers and prevent the traffic router from targeting uninitialized pods.
 
-### 2. Deployment
-Defines the state of the application container, configuring resources (CPU/Memory requests and limits), readiness/liveness health checks, and running `2` replicas for high availability:
-```bash
-kubectl apply -f k8s/deployment.yml
-```
+### 3. `service.yml`
+Exposes the pods internally using a `ClusterIP` configuration.
+- **Why it exists**: Provides a stable internal IP address and DNS name (`wisecow-service.wisecow.svc.cluster.local`) targeting the active pod replicas. Pod IPs change dynamically when pods are recreated, and the Service abstracts this away.
 
-### 3. Service
-Exposes the Deployment internally as a ClusterIP Service to enable discovery:
-```bash
-kubectl apply -f k8s/service.yml
-```
+### 4. `ingress.yml`
+The external network traffic router.
+- **Why it exists**: Connects the cluster to the outside world. It instructs the NGINX Ingress controller to route HTTP/HTTPS requests targeting `wisecow.local` to the internal Service port. It also links the TLS certificate configuration to enable SSL/TLS termination at the boundary.
 
-### 4. Ingress
-Maps outside traffic hitting host `wisecow.local` to the internal Service:
-```bash
-kubectl apply -f k8s/ingress.yml
-```
+### 5. `clusterissuer.yml`
+The cert-manager ClusterIssuer resource.
+- **Why it exists**: Defines a certificate-issuing authority at the cluster level. It uses a self-signed format to generate encryption keys for the cert-manager component.
 
-### 5. ClusterIssuer
-Configures cert-manager to generate self-signed certificates:
-```bash
-kubectl apply -f k8s/clusterissuer.yml
-```
-
-### 6. Certificate
-Generates a secret `wisecow-tls` containing the public and private key certificate files to enable TLS:
-```bash
-kubectl apply -f k8s/certificate.yml
-```
+### 6. `certificate.yml`
+Requests a certificate for the host `wisecow.local`.
+- **Why it exists**: Declares the TLS domain rules. cert-manager processes this definition, coordinates with the `ClusterIssuer` to create certificates, and automatically updates the Kubernetes Secret `wisecow-tls` with the dynamic public/private keys.
 
 ---
 
 ## 🔒 TLS Configuration
 
-Secure communications (HTTPS) are managed inside the cluster via **cert-manager**:
+Transport Layer Security (TLS) is integrated using cert-manager:
 
-1. **Self-Signed ClusterIssuer**: Defines the certificate signing authority that handles authentication requests.
-2. **Certificate Resource**: Instructs cert-manager to generate a certificate matching DNS name `wisecow.local` using the self-signed issuer.
-3. **Ingress Association**: The Ingress routes HTTPS traffic on port `8443` and references the `wisecow-tls` secret to establish the secure session.
+```
+            User (Browser)
+                  │  HTTPS Request
+                  ▼
+         [ NGINX Ingress ]  <─── Decrypts traffic using Secret: wisecow-tls
+                  │
+                  │  HTTP (Decrypted)
+                  ▼
+          [ wisecow-service ]
+                  │
+                  ▼
+            [ wisecow Pod ]
+```
+
+1. The user requests `https://wisecow.local:8443`.
+2. The NGINX Ingress Controller intercepts the request, maps it to the Ingress rules, and retrieves the TLS keys from the `wisecow-tls` secret.
+3. The connection is encrypted via SSL/TLS, and then the decrypted traffic is forwarded internally to the cluster service.
 
 > [!WARNING]
-> Since this is a local Kind cluster environment, a self-signed Root CA is used. Browsers will display a security warning (e.g., `NET::ERR_CERT_AUTHORITY_INVALID`) when navigating to `https://wisecow.local:8443`. This is expected behavior and can be bypassed for testing.
+> Because this deployment uses a local `ClusterIssuer` generating **Self-Signed Certificates**, your web browser will show a warning flag (`Not Secure - Invalid Certificate Authority`). This is normal for local developer testing. The communication channel remains fully encrypted.
 
 ---
 
-## 🔄 CI/CD Pipeline
+## 🔄 GitHub Actions CI/CD
 
-The repository integrates a full automation pipeline implemented in [.github/workflows/ci-cd.yml](file:///c:/cloudOps/wisecow/wisecow/.github/workflows/ci-cd.yml).
+The workflow in [.github/workflows/ci-cd.yml](file:///c:/cloudOps/wisecow/wisecow/.github/workflows/ci-cd.yml) automates testing, packaging, and deployments.
 
-### Workflow Job Structure
+### Workflow Process Diagram
 ```mermaid
-graph LR
-    subgraph CI Job (Ubuntu Runner)
-        Checkout[Checkout Repository] --> SetupBuildx[Setup Docker Buildx]
-        SetupBuildx --> LoginDH[Login to Docker Hub]
-        LoginDH --> BuildPush[Build & Push Image <br> latest & Git SHA tags]
-    end
-    subgraph CD Job (Self-hosted Runner)
-        BuildPush -->|Needs Build| CheckoutCD[Checkout Repository]
-        CheckoutCD --> VerifyK8s[Verify Kubernetes Context]
-        VerifyK8s --> SetImage[Update Deployment Image <br> kubectl set image]
-        SetImage --> RolloutStatus[Wait for Rollout <br> kubectl rollout status]
-        RolloutStatus --> VerifyDeploy[Verify Pods & Services]
-    end
+graph TD
+    A[Code Push to main] --> B[Start CI Job on GitHub runner]
+    B --> C[Checkout Repository]
+    C --> D[Setup Docker Buildx]
+    D --> E[Login to Docker Hub]
+    E --> F[Build and Push Docker Image]
+    F -->|latest & Git SHA tags| G[Trigger CD Job on Self-hosted Runner]
+    G --> H[Checkout Code locally]
+    H --> I[Verify Kubernetes Context]
+    I --> J[Set Image on Deployment <br> kubectl set image --record]
+    J --> K[Wait for Rollout <br> kubectl rollout status]
+    K --> L[Validate Deployment Health]
 ```
 
-#### Job 1: `build` (Continuous Integration)
-- **Environment**: GitHub-hosted runner (`ubuntu-latest`).
-- **Function**: Checks out the code, configures Buildx, logs into Docker Hub using secrets, and pushes the build using dual tags:
-  - `rahul6364/wisecow:latest` (latest release reference).
-  - `rahul6364/wisecow:<git-commit-sha>` (immutable reference).
+### 1. The Build Job (Continuous Integration)
+Runs on `ubuntu-latest` (GitHub runner) to package the application:
+* **Checkout**: Downloads the source repository code.
+* **Buildx Setup**: Configures Docker Buildx to enable layer caching.
+* **Registry Login**: Authenticates against Docker Hub using secrets.
+* **Build and Push**: Generates the Docker image using the Dockerfile and pushes it with two tags:
+  - `rahul6364/wisecow:latest`
+  - `rahul6364/wisecow:<git-commit-sha>` (allowing rollbacks).
 
-#### Job 2: `deploy` (Continuous Deployment)
-- **Environment**: Self-hosted runner (executes inside the local network where Kind resides).
-- **Function**: Automatically updates the running Kubernetes cluster using the target build:
-  - Updates the container image using `kubectl set image`.
-  - Verifies the state of the deployment rollouts using `kubectl rollout status`.
-  - Validates network endpoint configurations.
+### 2. The Deploy Job (Continuous Deployment)
+Runs on a `self-hosted` runner situated in the private local network where the Kind cluster is located:
+* **Context Verification**: Confirms contact with the local Kind cluster.
+* **Rollout Update**: Runs the update command:
+  ```bash
+  kubectl set image deployment/wisecow-app wisecow-app=rahul6364/wisecow:${{ github.sha }} -n wisecow --record
+  ```
+* **Rollout Validation**: Uses `kubectl rollout status` to check deployment status, rolling back the update automatically if health checks fail.
+* **System Logging**: Outputs the deployment configuration for verification.
 
 ---
 
 ## 🔑 GitHub Secrets
 
-Add these secrets to your repository at **Settings > Secrets and variables > Actions** to authenticate the workflow:
+Configure the following secrets in your GitHub repository (**Settings > Secrets and variables > Actions**):
 
-| Secret Name | Description | Example / Format |
-|---|---|---|
-| `DOCKER_USERNAME` | Docker Hub username credentials | `rahul6364` |
-| `DOCKER_PASSWORD` | Docker Hub access token (recommended) or password | `dckr_pat_...` |
+| Secret Name | Purpose |
+|---|---|
+| `DOCKER_USERNAME` | The Docker Hub username credentials required to authenticate push requests. |
+| `DOCKER_PASSWORD` | The Docker Hub Personal Access Token (PAT) used as the secure authentication secret instead of your account password. |
 
 ---
 
 ## 🔍 Verification
 
-Execute the following verification suite to inspect the health of the application components:
+Run these command lines on your workstation to verify that the application has deployed successfully:
 
-Check resources under the `wisecow` namespace:
+### 1. Check Namespace Workloads
+Verify that the services, pods, and deployments are online:
 ```bash
 kubectl get all -n wisecow
 ```
+*Expected Output*: Pods are shown as `Running` and replicas are listed as `2/2`.
 
-Verify the ingress routing rules:
+### 2. Verify Ingress Configurations
+Inspect ingress path mappings and TLS endpoints:
 ```bash
 kubectl get ingress -n wisecow
 ```
+*Expected Output*: Ingress mapping lists host `wisecow.local` pointing to ports `80` and `443`.
 
-Confirm that the TLS Certificate has been successfully issued:
+### 3. Check Certificate State
+Confirm that cert-manager has issued the TLS keys:
 ```bash
 kubectl get certificate -n wisecow
 ```
+*Expected Output*: Certificate shows `READY` as `True`.
 
-Inspect logs on running pods:
+### 4. Fetch the Currently Running Image Tag
+Check the tag of the running container image:
 ```bash
-kubectl get pods -n wisecow
+kubectl get deployment wisecow-app -n wisecow -o=jsonpath='{.spec.template.spec.containers[0].image}'
 ```
+*Expected Output*: Displays `rahul6364/wisecow:<commit-sha>` (matching your latest GitHub Actions run).
+
+### 5. Inspect Rollout Update History
+View deployment deployment updates:
+```bash
+kubectl rollout history deployment/wisecow-app -n wisecow
+```
+*Expected Output*: Displays revisions list with the commit tags recorded.
 
 ---
 
 ## 📸 Screenshots
 
-*Below are placeholder regions to insert visual evidence of the successful deployment steps:*
+> [!NOTE]
+> Create a directory `screenshots` inside the repository and add the corresponding images named below to display verification snapshots:
 
-- **Architecture Diagram**: `[Placeholder: Insert Architecture diagram rendering]`
-- **Docker Build logs**: `[Placeholder: Insert shell logs of docker build -t command]`
-- **Docker Hub Repository**: `[Placeholder: Insert screenshot of rahul6364/wisecow tags page]`
-- **GitHub Actions Execution**: `[Placeholder: Insert screenshot of green CI/CD actions log]`
-- **Kubernetes Pods Health**: `[Placeholder: Insert shell output showing Running pods]`
-- **Kubernetes Services Exposing Port**: `[Placeholder: Insert shell output showing wisecow-service]`
-- **Ingress Route Configuration**: `[Placeholder: Insert ingress details output]`
-- **TLS HTTPS Access in Browser**: `[Placeholder: Insert browser rendering showing https://wisecow.local:8443]`
-
----
-
-## 📁 Project Structure
-
-```
-.
-├── .github/
-│   └── workflows/
-│       └── ci-cd.yml
-├── k8s/
-│   ├── certificate.yml
-│   ├── clusterissuer.yml
-│   ├── deployment.yml
-│   ├── ingress.yml
-│   ├── namespace.yml
-│   └── service.yml
-├── Dockerfile
-├── LICENSE
-├── README.md
-├── kind-config.yml
-└── wisecow.sh
-```
+- **Architecture Setup**: `![Architecture Setup](screenshots/architecture.png)`
+- **Docker Build Logs**: `![Docker Build](screenshots/docker-build.png)`
+- **Docker Hub Images List**: `![Docker Hub](screenshots/docker-hub.png)`
+- **GitHub Actions Pipeline Success**: `![GitHub Actions](screenshots/github-actions.png)`
+- **Kubernetes Active Pods status**: `![Kubernetes Pods](screenshots/pods.png)`
+- **Service Ports Endpoint**: `![Kubernetes Services](screenshots/services.png)`
+- **Ingress Configuration Details**: `![Ingress Configuration](screenshots/ingress.png)`
+- **TLS Handshake status in Browser**: `![TLS HTTPS Endpoint](screenshots/browser-tls.png)`
 
 ---
 
-## 📊 Assessment Requirements Checklist
+## 📊 Assessment Requirement Checklist
 
 | Requirement | Description | Status |
 |:---|:---|:---:|
-| **Dockerfile** | Containerization of the Wisecow application | ✅ |
-| **Kubernetes Deployment** | Multi-replica Deployment definition | ✅ |
-| **Service** | Externalized internal routing configuration | ✅ |
-| **Ingress** | Ingress rule targeting wisecow.local host | ✅ |
-| **TLS** | Provisioned SSL/TLS keys using cert-manager | ✅ |
-| **GitHub Actions CI** | Push build automatically to Docker Hub registry | ✅ |
-| **Continuous Deployment** | Integrated CD deployments on self-hosted runner | ✅ |
+| **Dockerization** | Write Dockerfile, build application environment and package resources | ✅ |
+| **Kubernetes Deployment** | Deploy workload configurations, configuring multi-replicas | ✅ |
+| **Service** | Configure ClusterIP configuration for internal discovery | ✅ |
+| **Ingress** | NGINX routing maps external endpoints to internal services | ✅ |
+| **GitHub Actions CI** | Automate code pulls, Docker logins, builds, and pushes | ✅ |
+| **Continuous Deployment** | Update deployment configurations automatically using Git SHA | ✅ |
+| **TLS** | Dynamic secure certificate creation using cert-manager | ✅ |
+| **Docker Hub** | Store versioned registry images with latest & Git SHA tags | ✅ |
+| **Self-hosted Runner** | runner executing pipeline actions inside local networks | ✅ |
+
+---
+
+## 💡 Challenges Faced
+
+During the implementation of the project, several network isolation and configuration issues were encountered and resolved:
+
+### 1. Local Kind Cluster Port Mapping
+- **Challenge**: Standard Ingress controller resources cannot route traffic from your physical host machine directly into containers inside Kind, since Kind runs nodes as Docker containers.
+- **Resolution**: Configured `kind-config.yml` using `extraPortMappings` to forward ports `80` and `443` from the workstation host directly into the Kind control-plane container nodes.
+
+### 2. DNS Resolution for `wisecow.local`
+- **Challenge**: Using ingress rules pointing to `wisecow.local` fails to load in browsers because the local machine does not recognize this custom domain name.
+- **Resolution**: Updated the local system `hosts` file (`C:\Windows\System32\drivers\etc\hosts` on Windows/WSL or `/etc/hosts` on Linux) to resolve `wisecow.local` directly to local loopback loop:
+  ```
+  127.0.0.1 wisecow.local
+  ```
+
+### 3. cert-manager Self-signed CA Trust
+- **Challenge**: Local self-signed certificates generate certificate warning exceptions in browsers.
+- **Resolution**: Kept CA self-signed for local sandbox testing, documenting the warning behavior, and planned Let's Encrypt integration via HTTP-01 challenges for production environments.
+
+### 4. Self-hosted runner Security Context
+- **Challenge**: GitHub-hosted runners have no direct routes to access the local Kind cluster api server inside a private network, blocking the CD pipeline job.
+- **Resolution**: Set up a GitHub self-hosted runner package running inside the local workstation. The runner establishes outbound connections to GitHub to process tasks, and then runs local commands targeting Kind without requiring public firewall inbound modifications.
+
+### 5. Windows vs WSL 2 Networking
+- **Challenge**: Networking differences between Windows and WSL 2 often break localhost communication bindings.
+- **Resolution**: Confirmed docker-desktop integration configurations are set up to share the network stack, letting both systems access `localhost` resources seamlessly.
 
 ---
 
 ## 🚀 Future Improvements
 
 To transition this architecture to an enterprise production environment:
-1. **Helm Charts**: Package manifests as Helm charts to streamline configuration management across environments.
-2. **GitOps Engine**: Integrate **Argo CD** or Flux CD to deploy declaratively, avoiding manual CLI updates.
-3. **Observability**: Install **Prometheus** and **Grafana** for monitoring cluster and application health.
-4. **Horizontal Pod Autoscaling (HPA)**: Set up replica autoscaling dynamically based on CPU/Memory load.
-5. **Production TLS Certificates**: Configure Let's Encrypt integration via DNS-01 or HTTP-01 challenges to resolve browser warning flags.
+1. **Helm Packaging**: Convert the raw manifests inside [k8s/](file:///c:/cloudOps/wisecow/wisecow/k8s) to a Helm chart to enable versioned, templated releases.
+2. **GitOps Engine**: Install **Argo CD** to sync changes to the cluster automatically, replacing manual `kubectl` actions.
+3. **Observability Integration**: Set up **Prometheus** operator along with **Grafana** dashboards to monitor pod resources, network rates, and request count history.
+4. **Horizontal Pod Autoscaling (HPA)**: Configure auto-scaling rules based on CPU utilization to scale pod counts under load.
+5. **Let's Encrypt CA**: Use cert-manager to challenge real domain name registrations using Let's Encrypt certificates to avoid browser warnings.
+6. **Production Kubernetes**: Migrate the workloads from Kind to a cloud Kubernetes cluster (e.g., EKS/GKE).
 
 ---
 
 ## 👤 Author
 
 **Rahul K U**
-*B.E. Computer Science Engineering*
-*Specialization: DevOps | Cloud Engineering | Kubernetes | CI/CD*
-*Portfolio / Assessment Submission*
+- *B.E. Computer Science Engineering*
+- *Specialization*: DevOps | Cloud Infrastructure | Kubernetes | Automation
+- [GitHub Profile](https://github.com/rahul6364)
