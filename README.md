@@ -154,14 +154,101 @@ Access the running server locally at `http://localhost:4499`.
 ---
 
 ### Method 3: Run on Kubernetes
-Deploy to a local Kind Kubernetes cluster:
-```bash
-# Create cluster with Ingress port mappings
-kind create cluster --name wisecow --config kind-config.yml
+Deploy the application onto a local Kind Kubernetes cluster.
 
-# Apply all manifests in order
-kubectl apply -f k8s/
+#### 1. Cluster Configuration (kind-config.yml)
+The cluster configuration file [kind-config.yml](file:///c:/cloudOps/wisecow/wisecow/kind-config.yml) is used to bootstrap the local Kind nodes.
+- **Port Mapping**: Maps NGINX Ingress container port `80` (HTTP) and `443` (HTTPS) to host ports `8081` and `8443`.
+- **Why Port 8081 & 8443?**: Standard ports `80` and `443` on the host machine were already occupied by another active local cluster. Using `8081` and `8443` avoids conflicts while allowing ingress traffic ingestion.
+
+#### 2. Detailed Step-by-Step Deployment Guide
+
+1. **Create the Kind cluster**:
+   ```bash
+   kind create cluster --name wisecow --config kind-config.yml
+   ```
+
+2. **Install the NGINX Ingress Controller**:
+   ```bash
+   kubectl apply -f https://raw.githubusercontent.com/kubernetes/ingress-nginx/main/deploy/static/provider/kind/deploy.yaml
+   ```
+
+3. **Wait for the Ingress Controller to become Ready**:
+   ```bash
+   kubectl wait --namespace ingress-nginx \
+     --for=condition=ready pod \
+     --selector=app.kubernetes.io/component=controller \
+     --timeout=90s
+   ```
+
+4. **Install cert-manager**:
+   ```bash
+   kubectl apply -f https://github.com/cert-manager/cert-manager/releases/download/v1.13.3/cert-manager.yaml
+   ```
+
+5. **Wait for cert-manager deployments to complete**:
+   ```bash
+   kubectl wait --namespace cert-manager \
+     --for=condition=available deployment/cert-manager \
+     --timeout=90s
+   kubectl wait --namespace cert-manager \
+     --for=condition=available deployment/cert-manager-cainjector \
+     --timeout=90s
+   kubectl wait --namespace cert-manager \
+     --for=condition=available deployment/cert-manager-webhook \
+     --timeout=90s
+   ```
+
+6. **Apply the Kubernetes manifests in the correct dependency order**:
+   ```bash
+   # Create logical namespace boundaries
+   kubectl apply -f k8s/namespace.yml
+
+   # Deploy the Wisecow pods
+   kubectl apply -f k8s/deployment.yml
+
+   # Expose the application internally
+   kubectl apply -f k8s/service.yml
+
+   # Configure cert-manager cluster issuer
+   kubectl apply -f k8s/clusterissuer.yml
+
+   # Request self-signed SSL/TLS certificate
+   kubectl apply -f k8s/certificate.yml
+
+   # Establish HTTP/HTTPS ingress routing rules
+   kubectl apply -f k8s/ingress.yml
+   ```
+
+---
+
+## 🌐 Configure Local DNS Resolution
+
+Because `wisecow.local` is not a publicly registered domain, you must configure your local hosts file to map `wisecow.local` to your local loopback address (`127.0.0.1`). This allows your web browser to resolve the domain address properly.
+
+### Windows (Administrator Shell)
+Update the file `C:\Windows\System32\drivers\etc\hosts` by appending the following line:
+```hosts
+127.0.0.1    wisecow.local
 ```
+
+### Linux / WSL (Sudo Privileges)
+Update the file `/etc/hosts` by appending the following line:
+```bash
+echo "127.0.0.1    wisecow.local" | sudo tee -a /etc/hosts
+```
+
+---
+
+## 🔀 Configure Port Mapping and HTTPS Access
+
+The network ingress topology is configured as follows:
+- **Internal Cluster Routing**: Inside the Kubernetes cluster, NGINX Ingress listens on standard ports `80` and `443`.
+- **Host Port Forwarding**: The [kind-config.yml](file:///c:/cloudOps/wisecow/wisecow/kind-config.yml) maps these internal container ports directly to host ports `8081` and `8443`.
+- **Target Connection URLs**: Consequently, to access the Wisecow application from your host web browser, you must specify the mapped host ports:
+  - **HTTP Endpoint**: `http://wisecow.local:8081`
+  - **HTTPS Endpoint**: `https://wisecow.local:8443`
+  *(Navigating to ports 80/443 directly will result in a connection error).*
 
 ---
 
@@ -222,25 +309,30 @@ Requests a certificate for the host `wisecow.local`.
 
 ## 🔒 TLS Configuration
 
-Transport Layer Security (TLS) is integrated using cert-manager:
+Transport Layer Security (TLS) is managed dynamically by cert-manager to encrypt network data in transit:
 
+### Complete Traffic Flow
 ```
-            User (Browser)
-                  │  HTTPS Request
-                  ▼
-         [ NGINX Ingress ]  <─── Decrypts traffic using Secret: wisecow-tls
-                  │
-                  │  HTTP (Decrypted)
-                  ▼
-          [ wisecow-service ]
-                  │
-                  ▼
-            [ wisecow Pod ]
+[ Browser ]
+    │
+    ▼ (HTTPS Request to https://wisecow.local:8443)
+[ Host Port 8443 ]
+    │
+    ▼ (Kind Port Mapping)
+[ NGINX Ingress Controller (Port 443) ]  <─── Authenticates using Secret: wisecow-tls
+    │
+    ▼ (Decrypted HTTP traffic forwarded internally)
+[ Service: wisecow-service (Port 80) ]
+    │
+    ▼ (Load balanced request target)
+[ Pod: wisecow-app (Port 4499) ]
 ```
 
-1. The user requests `https://wisecow.local:8443`.
-2. The NGINX Ingress Controller intercepts the request, maps it to the Ingress rules, and retrieves the TLS keys from the `wisecow-tls` secret.
-3. The connection is encrypted via SSL/TLS, and then the decrypted traffic is forwarded internally to the cluster service.
+### Certificate Provisioning Lifecycle
+1. **ClusterIssuer Configuration**: Defines the CA engine type.
+2. **Certificate Registration**: The Certificate resource defines the domain metadata (`wisecow.local`) and references the Issuer.
+3. **Secret Generation**: **cert-manager** creates the Secret from the Certificate resource using the ClusterIssuer.
+4. **Ingress Decryption**: The NGINX Ingress Controller consumes the `wisecow-tls` secret to establish the HTTPS handshake and decrypt incoming transit requests.
 
 > [!WARNING]
 > Because this deployment uses a local `ClusterIssuer` generating **Self-Signed Certificates**, your web browser will show a warning flag (`Not Secure - Invalid Certificate Authority`). This is normal for local developer testing. The communication channel remains fully encrypted.
@@ -301,42 +393,43 @@ Configure the following secrets in your GitHub repository (**Settings > Secrets 
 
 ## 🔍 Verification
 
-Run these command lines on your workstation to verify that the application has deployed successfully:
+Execute the following verification commands to validate cluster configuration and workload health:
 
-### 1. Check Namespace Workloads
-Verify that the services, pods, and deployments are online:
+### 1. Verify Active Nodes
+Confirm that the Kind control-plane and worker nodes are online and running:
+```bash
+kubectl get nodes
+```
+*Expected Output*: The status of the node (e.g. `wisecow-control-plane`) should be `Ready`.
+
+### 2. Verify Namespace Workloads
+Verify that the services, pods, and deployments are online inside the isolated boundary:
 ```bash
 kubectl get all -n wisecow
 ```
-*Expected Output*: Pods are shown as `Running` and replicas are listed as `2/2`.
+*Expected Output*: The pods should show a status of `Running` with readiness marked as `1/1` (and `2` active replicas total).
 
-### 2. Verify Ingress Configurations
+### 3. Verify Ingress Routing Configuration
 Inspect ingress path mappings and TLS endpoints:
 ```bash
 kubectl get ingress -n wisecow
 ```
-*Expected Output*: Ingress mapping lists host `wisecow.local` pointing to ports `80` and `443`.
+*Expected Output*: Shows the host `wisecow.local` mapped to ports `80` and `443`, with the certificate secret configuration listed.
 
-### 3. Check Certificate State
-Confirm that cert-manager has issued the TLS keys:
+### 4. Check TLS Certificate State
+Confirm that cert-manager has issued the certificate secrets successfully:
 ```bash
 kubectl get certificate -n wisecow
 ```
-*Expected Output*: Certificate shows `READY` as `True`.
+*Expected Output*: Displays the certificate name `wisecow-tls` with a `READY` status showing `True`.
 
-### 4. Fetch the Currently Running Image Tag
-Check the tag of the running container image:
+### 5. Verify NGINX Ingress Controller Service
+Check the status of the ingress controller service exposing ports to the host network:
 ```bash
-kubectl get deployment wisecow-app -n wisecow -o=jsonpath='{.spec.template.spec.containers[0].image}'
+kubectl get svc -n ingress-nginx
 ```
-*Expected Output*: Displays `rahul6364/wisecow:<commit-sha>` (matching your latest GitHub Actions run).
+*Expected Output*: The service `ingress-nginx-controller` is active, showing ports `80:30080/TCP` and `443:30443/TCP`.
 
-### 5. Inspect Rollout Update History
-View deployment deployment updates:
-```bash
-kubectl rollout history deployment/wisecow-app -n wisecow
-```
-*Expected Output*: Displays revisions list with the commit tags recorded.
 
 ---
 
@@ -444,6 +537,20 @@ To transition this architecture to an enterprise production environment:
 4. **Horizontal Pod Autoscaling (HPA)**: Configure auto-scaling rules based on CPU utilization to scale pod counts under load.
 5. **Let's Encrypt CA**: Use cert-manager to challenge real domain name registrations using Let's Encrypt certificates to avoid browser warnings.
 6. **Production Kubernetes**: Migrate the workloads from Kind to a cloud Kubernetes cluster (e.g., EKS/GKE).
+
+---
+
+## 🌐 Application Endpoints
+
+Once the deployment guide is fully executed, the application will be accessible via these URLs:
+
+| Protocol | URL | Target Port (Host) | Description |
+|---|---|---|---|
+| **HTTP** | [http://wisecow.local:8081](http://wisecow.local:8081) | `8081` | Direct HTTP access through Ingress port mappings. |
+| **HTTPS** | [https://wisecow.local:8443](https://wisecow.local:8443) | `8443` | Encrypted HTTPS access using TLS certificates. |
+
+> [!NOTE]
+> When accessing the HTTPS link in your browser, a security warning will appear because a self-signed certificate is used for local development. You can safely select "Advanced" and proceed to the site.
 
 ---
 
