@@ -58,7 +58,7 @@ jobs:
         run: |
           kubectl set image deployment/wisecow-app \
             wisecow-app=${{ env.IMAGE_NAME }}:${{ github.sha }} \
-            -n wisecow
+            -n wisecow --record
 
       - name: Wait for Rollout
         run: |
