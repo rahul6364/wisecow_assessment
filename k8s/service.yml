@@ -1,0 +1,14 @@
+kind: Service
+apiVersion: v1
+metadata: 
+  name: wisecow-service
+  namespace: wisecow
+spec:
+  selector: 
+    app: wisecow-app
+  ports:
+    - port: 80
+      targetPort: 4499
+      protocol: TCP
+      
+
