@@ -40,35 +40,35 @@ jobs:
             ${{ env.IMAGE_NAME }}:${{ github.sha }}
 
   deploy:
-  name: Deploy to Kind Cluster
-  runs-on: self-hosted
-  needs: build
+    name: Deploy to Kind Cluster
+    runs-on: self-hosted
+    needs: build
 
-  steps:
-    - name: Checkout Repository
-      uses: actions/checkout@v4
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
 
-    - name: Verify Kubernetes Context
-      run: |
-        kubectl config current-context
-        kubectl get nodes
-        kubectl get ns
+      - name: Verify Kubernetes Context
+        run: |
+          kubectl config current-context
+          kubectl get nodes
+          kubectl get ns
 
-    - name: Update Deployment Image
-      run: |
-        kubectl set image deployment/wisecow-app \
-          wisecow-app=${{ env.IMAGE_NAME }}:${{ github.sha }} \
-          -n wisecow
+      - name: Update Deployment Image
+        run: |
+          kubectl set image deployment/wisecow-app \
+            wisecow-app=${{ env.IMAGE_NAME }}:${{ github.sha }} \
+            -n wisecow
 
-    - name: Wait for Rollout
-      run: |
-        kubectl rollout status deployment/wisecow-app -n wisecow
+      - name: Wait for Rollout
+        run: |
+          kubectl rollout status deployment/wisecow-app -n wisecow
 
-    - name: Verify Deployment
-      run: |
-        kubectl get pods -n wisecow
-        kubectl get svc -n wisecow
+      - name: Verify Deployment
+        run: |
+          kubectl get pods -n wisecow
+          kubectl get svc -n wisecow
 
-    - name: Verify Image Version
-      run: |
-        kubectl describe deployment wisecow-app -n wisecow | grep Image
+      - name: Verify Image Version
+        run: |
+          kubectl describe deployment wisecow-app -n wisecow | grep Image
